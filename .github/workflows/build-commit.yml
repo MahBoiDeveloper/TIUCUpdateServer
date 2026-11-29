@@ -1,0 +1,105 @@
+# GitHub Mod Deployer for Twisted Insurrection Updated Client
+# Author: mah_boi
+# Version: 1.1
+
+name: Deploy Develop Branch
+
+on:
+  workflow_dispatch:
+  schedule:
+  - cron: "0 * * * *" # Runs at the start of every hour
+
+permissions:
+  contents: write
+
+concurrency: deploy-develop
+
+env:
+  MOD_REPO: MahBoiDeveloper/TwistedInsurrectionUpdatedClient
+  MOD_BRANCH: main
+  MOD_PATH: src
+  MOD_PATH_BUILD: src
+  MOD_PATH_DEPLOY: updates
+
+  UPD_REPO_BRANCH: develop
+  UPD_REPO_BASE: af566797355c8cd0fefcd09d4eb0f66f8e10de10 # Initial commit
+
+jobs:
+  publish-update:
+    runs-on: windows-2022
+
+    steps:
+    - name: Checkout Repo
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+        lfs: true
+
+    - name: Checkout Mod Repo
+      uses: actions/checkout@v7
+      with:
+        repository: ${{ env.MOD_REPO }}
+        path: ${{ env.MOD_PATH }}
+        ref: ${{ env.MOD_BRANCH }}
+        submodules: recursive
+        fetch-depth: 0
+        lfs: true
+        persist-credentials: false
+
+    - name: Deploy Branch
+      shell: pwsh
+      run: |
+        # Generals variables
+        $buildPath    = '${{ env.MOD_PATH_BUILD }}'
+        $deployPath   = '${{ env.MOD_PATH_DEPLOY }}'
+        $modPath      = '${{ env.MOD_PATH }}'
+        $toolsPath    = 'tools'
+        $modHash      = git -C $modPath rev-parse --short HEAD
+        $remoteCommit = git branch --remotes --list 'origin/${{ env.UPD_REPO_BRANCH }}' --format='%(objectname)'
+
+        # Build the mod
+        # build.bat
+        # Copy the build assets and skip repository metadata at any depth.
+        robocopy $buildPath $deployPath /E /XJ /R:2 /W:1 /NFL /NDL /NP /XF '*.md' '.git*' 'git*' /XD '.git' '.github'
+
+        # Prepare VersionWriter with the mod revision.
+        $versionConfigTools = Join-Path $toolsPath 'versionconfig.ini'
+        $versionConfigBuild = Join-Path $buildPath 'versionconfig.ini'
+        (Get-Content -LiteralPath ($versionConfigTools) -Raw).Replace('@', $modHash) | Set-Content -LiteralPath ($versionConfigBuild)
+
+        # Run VersionWriter
+        & (Join-Path $toolsPath 'VersionWriter.exe') $buildPath -SUPRESSINPUTS
+
+        # Check if success
+        $packagePath = Join-Path $buildPath 'VersionWriter-CopiedFiles'
+        if (!(Test-Path $packagePath))
+        {
+          throw 'VersionWriter did not generate the update package.'
+        }
+        Copy-Item -LiteralPath (Join-Path $toolsPath 'preupdateexec'), (Join-Path $toolsPath 'updateexec') -Destination $packagePath
+
+        git worktree add --detach $deployPath '${{ env.UPD_REPO_BASE }}'
+        Move-Item -LiteralPath $packagePath -Destination (Join-Path $deployPath 'updates')
+        # Stage every packaged file and preserve the bytes hashed by VersionWriter.
+        git -C $deployPath -c core.autocrlf=false add --force -- updates
+
+        if ($remoteCommit)
+        {
+          $stagedTree = git -C $deployPath write-tree
+          $remoteTreeAndParent = git show -s --format='%T %P' $remoteCommit
+          if ($remoteTreeAndParent -eq "$stagedTree ${{ env.UPD_REPO_BASE }}")
+          {
+            Write-Host "The ${{ env.UPD_REPO_BRANCH }} branch already contains update $modHash."
+            exit 0
+          }
+        }
+
+        # Configure git
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+        $deployRef = 'refs/heads/${{ env.UPD_REPO_BRANCH }}'
+
+        # Commit branch
+        git -C $deployPath commit -m "Publish TI Updated Client on commit $modHash"
+        $deployCommit = git -C $deployPath rev-parse HEAD
+        git push "--force-with-lease=${deployRef}:$remoteCommit" origin "${deployCommit}:${deployRef}"

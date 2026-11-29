@@ -1,0 +1,8 @@
+﻿[Delete]
+Resources\Rampastring.Tools.dll
+Resources\Rampastring.Tools.pdb
+
+[DeleteFolder]
+Resources\Binaries
+Maps\Yuri's Revenge\Demolition
+do_not_remove_this_line
