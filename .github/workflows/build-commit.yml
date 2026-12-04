@@ -59,7 +59,7 @@ jobs:
         $remoteCommit = git branch --remotes --list 'origin/${{ env.UPD_REPO_BRANCH }}' --format='%(objectname)'
 
         # If update branch exists and version is up to date -- skip workflow
-        if ((git branch -r).Contains('  origin/${{ env.UPD_REPO_BRANCH }}') -and (gc updates\version).Contains('@-#'.Replace('#', $modHash).Replace('@', '${{ env.MOD_SHORTCUT }}'))
+        if ((git branch -r).Contains('  origin/${{ env.UPD_REPO_BRANCH }}') -and (gc updates\version).Contains('@-#'.Replace('#', $modHash).Replace('@', '${{ env.MOD_SHORTCUT }}')))
         {
           exit
         }
