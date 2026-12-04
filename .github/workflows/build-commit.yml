@@ -80,7 +80,8 @@ jobs:
         # Check if success
         $vwPath = Join-Path $buildPath 'VersionWriter-CopiedFiles'
         cp (Join-Path $toolsPath 'preupdateexec'), (Join-Path $toolsPath 'updateexec') -Destination $vwPath
-        cp -r (Join-Path $vwPath '*') $deployPath
+        New-Item -ItemType Directory -Path $deployPath -Force
+        cp -r -fo (Join-Path $vwPath '*') $deployPath
         rm -r -fo $modPath
         rm -r -fo $buildPath
 
