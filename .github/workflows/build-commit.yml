@@ -62,7 +62,7 @@ jobs:
         if ((git branch -r).Contains('  origin/${{ env.UPD_REPO_BRANCH }}'))
         {
           git checkout -b origin/develop
-          if ((gc updates\version).Contains('@-#'.Replace('#', $modHash).Replace('@', '${{ env.MOD_SHORTCUT }}'))
+          if ((gc updates\version).Contains('@-#'.Replace('#', $modHash).Replace('@', '${{ env.MOD_SHORTCUT }}')))
           {
             exit
           }
