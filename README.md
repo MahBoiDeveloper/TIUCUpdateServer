@@ -1,2 +1,2 @@
 # TIUC Update Server
-Twisted Insurrection Updated Client (TIUC) Update Server is an experimental project to host auto-updates on GitHub in the native git repository as separate branch.
+[Twisted Insurrection Updated Client](https://github.com/MahBoiDeveloper/TwistedInsurrectionUpdatedClient) (TIUC) Update Server is an experimental project that hosts auto-updates on GitHub in a separate branch of the native Git repository.
