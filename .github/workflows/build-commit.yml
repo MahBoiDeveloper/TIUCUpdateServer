@@ -56,15 +56,16 @@ jobs:
         $modPath      = '${{ env.MOD_PATH }}'
         $toolsPath    = 'tools'
         $modHash      = git -C $modPath rev-parse --short HEAD
+        $updateRef    = 'refs/heads/${{ env.UPD_REPO_BRANCH }}'
         $remoteCommit = git branch --remotes --list 'origin/${{ env.UPD_REPO_BRANCH }}' --format='%(objectname)'
+        $versionPath  = "$deployPath/version"
 
-        # If update branch exists and version is up to date -- skip workflow
-        if ((git branch -r).Contains('  origin/${{ env.UPD_REPO_BRANCH }}'))
+        # Read the published version without changing the build checkout.
+        if ($remoteCommit -and (git ls-tree --name-only $remoteCommit -- $versionPath))
         {
-          git checkout -b origin/develop
-          if ((gc updates\version).Contains('@-#'.Replace('#', $modHash).Replace('@', '${{ env.MOD_SHORTCUT }}')))
+          if ((git show "${remoteCommit}:$versionPath") -ccontains "Version=${{ env.MOD_SHORTCUT }}-$modHash")
           {
-            exit
+            exit 0
           }
         }
 
@@ -93,9 +94,7 @@ jobs:
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
 
-        # Commit branch
-        git checkout -b develop
+        # Publish the build against the same branch revision checked above.
         git add *
         git commit -m "Publish ${{ env.MOD_SHORTCUT }} build on $modHash commit"
-        git push --set-upstream origin develop
-        git push --force
+        git push "--force-with-lease=${updateRef}:$remoteCommit" origin "HEAD:$updateRef"
