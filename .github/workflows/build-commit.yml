@@ -60,11 +60,15 @@ jobs:
         $remoteCommit = git branch --remotes --list 'origin/${{ env.UPD_REPO_BRANCH }}' --format='%(objectname)'
         $versionPath  = "$deployPath/version"
 
+        echo "Update branch commit: $remoteCommit"
+        echo "Mod commit hash: $modHash"
+
         # Read the published version without changing the build checkout.
         if ($remoteCommit -and (git ls-tree --name-only $remoteCommit -- $versionPath))
         {
           if ((git show "${remoteCommit}:$versionPath") -ccontains "Version=${{ env.MOD_SHORTCUT }}-$modHash")
           {
+            echo "Update is not needed"
             exit 0
           }
         }
@@ -95,6 +99,7 @@ jobs:
         git config user.email "github-actions[bot]@users.noreply.github.com"
 
         # Publish the build against the same branch revision checked above.
+        git branch -D -r origin/${{ env.UPD_REPO_BRANCH }}
         git add *
         git commit -m "Publish ${{ env.MOD_SHORTCUT }} build on $modHash commit"
         git push "--force-with-lease=${updateRef}:$remoteCommit" origin "HEAD:$updateRef"
