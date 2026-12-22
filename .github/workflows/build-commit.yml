@@ -7,7 +7,7 @@ name: Deploy Develop Branch
 on:
   workflow_dispatch:
   schedule:
-  - cron: "0 * * * *" # Runs at the start of every hour
+    - cron: "0 * * * *" # Runs at the start of every hour
 
 permissions:
   contents: write
@@ -23,7 +23,6 @@ env:
   MOD_SHORTCUT: TIUC
 
   UPD_REPO_BRANCH: develop
-  UPD_REPO_BASE: af566797355c8cd0fefcd09d4eb0f66f8e10de10 # Initial commit
 
 jobs:
   publish-update:
