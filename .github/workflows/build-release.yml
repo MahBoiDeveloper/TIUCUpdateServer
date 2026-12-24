@@ -1,0 +1,105 @@
+# GitHub Mod Deployer for Twisted Insurrection Updated Client
+# Author: mah_boi
+# Version: 1.0
+
+name: Deploy Release Branch
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 * * * *" # Runs at the start of every hour
+
+permissions:
+  contents: write
+
+concurrency: deploy-release
+
+env:
+  MOD_REPO: MahBoiDeveloper/TwistedInsurrectionUpdatedClient
+  MOD_ARCHIVE_PATTERN: '*.7z'
+  MOD_PATH_BUILD: build
+  MOD_PATH_DEPLOY: updates
+  MOD_SHORTCUT: TIUC
+
+  UPD_REPO_BRANCH: release
+
+jobs:
+  publish-update:
+    runs-on: windows-2022
+
+    steps:
+    - name: Checkout Repo
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+        lfs: true
+
+    - name: Deploy Branch
+      shell: pwsh
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        # General variables
+        $buildPath    = Join-Path $env:RUNNER_TEMP '${{ env.MOD_PATH_BUILD }}'
+        $deployPath   = '${{ env.MOD_PATH_DEPLOY }}'
+        $toolsPath    = 'tools'
+        $modRepo      = '${{ env.MOD_REPO }}'
+        $modPattern   = '${{ env.MOD_ARCHIVE_PATTERN }}'
+        $modTag       = gh release view --repo $modRepo --json tagName --jq '.tagName'
+        $modVersion   = $modTag -replace '^v(?=\d)', ''
+        $updateRef    = 'refs/heads/${{ env.UPD_REPO_BRANCH }}'
+        $remoteCommit = git branch --remotes --list 'origin/${{ env.UPD_REPO_BRANCH }}' --format='%(objectname)'
+        $versionPath  = "$deployPath/version"
+
+        Write-Host "Update branch commit:   $remoteCommit"
+        Write-Host "Mod release tag:        $modTag"
+        Write-Host "Supposed build version: $modVersion"
+
+        # Read the published version before downloading the release.
+        if ($remoteCommit -and (git ls-tree --name-only $remoteCommit -- $versionPath))
+        {
+          if ((git show "${remoteCommit}:$versionPath") -ccontains "Version=$modVersion")
+          {
+            Write-Host "Update is not needed"
+            exit 0
+          }
+        }
+
+        # Download and unpack the same release we checked above.
+        $downloadPath = Join-Path $env:RUNNER_TEMP 'download'
+        gh release download $modTag --repo $modRepo --pattern $modPattern --dir $downloadPath
+
+        $modArchives = @(Get-ChildItem -Path $downloadPath -Filter $modPattern -File)
+        if ($modArchives.Count -ne 1)
+        {
+          throw "Expected one archive matching '$modPattern' in release $modTag, found $($modArchives.Count)."
+        }
+
+        7z x $modArchives[0].FullName -y "-o$buildPath"
+
+        # Keep release clients on the release update server.
+        $updaterConfig = Join-Path $buildPath 'Resources/UpdaterConfig.ini'
+        $updatePath    = "/${{ env.UPD_REPO_BRANCH }}/$deployPath/"
+        (Get-Content $updaterConfig -Raw).Replace('/develop/updates/', $updatePath) | Set-Content $updaterConfig -NoNewline
+
+        # Prepare VersionWriter with the mod version from the release tag.
+        $versionConfigTools = Join-Path $toolsPath 'versionconfig.ini'
+        $versionConfigBuild = Join-Path $buildPath 'versionconfig.ini'
+        (Get-Content $versionConfigTools).Replace('@-#', $modVersion) | Set-Content $versionConfigBuild
+
+        # Run VersionWriter
+        & (Join-Path $toolsPath 'VersionWriter.exe') $buildPath -SUPRESSINPUTS
+
+        # Check the generated version before publishing.
+        $vwPath = Join-Path $buildPath 'VersionWriter-CopiedFiles'
+        Copy-Item (Join-Path $toolsPath 'preupdateexec'), (Join-Path $toolsPath 'updateexec') -Destination $vwPath
+        Move-Item $vwPath -Destination $deployPath
+
+        # Configure git
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+
+        # Publish the build against the same branch revision checked above.
+        git add --force -- $deployPath
+        git commit -m "Publish ${{ env.MOD_SHORTCUT }} build on $modTag release"
+        git push "--force-with-lease=${updateRef}:$remoteCommit" origin "HEAD:$updateRef"
